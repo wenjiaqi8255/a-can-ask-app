@@ -7,10 +7,17 @@
 
 import SwiftUI
 import CloudKit
+import UserNotifications
 
 @main
 struct belleApp: App {
     @StateObject private var authViewModel = AuthViewModel()
+    @StateObject private var syncManager = SyncManager.shared
+
+    init() {
+        // Register for remote notifications
+        registerForRemoteNotifications()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -18,9 +25,11 @@ struct belleApp: App {
                 if authViewModel.isSignedIn {
                     MainTabView()
                         .environmentObject(authViewModel)
+                        .environmentObject(syncManager)
                 } else {
                     SignInView(onSignInSuccess: {
-                        // Sign in successful, ContentView will update automatically
+                        // Sign in successful - the AuthViewModel state change will trigger UI update
+                        print("✅ Login successful - navigating to main app")
                     })
                     .environmentObject(authViewModel)
                 }
@@ -28,9 +37,23 @@ struct belleApp: App {
             .task {
                 await authViewModel.restoreSession()
             }
+          }
+    }
+
+    private func registerForRemoteNotifications() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { granted, error in
+            if granted {
+                DispatchQueue.main.async {
+                    UIApplication.shared.registerForRemoteNotifications()
+                }
+                print("✅ Remote notification authorization granted")
+            } else if let error = error {
+                print("❌ Remote notification authorization failed: \(error)")
+            }
         }
     }
 }
+
 
 // MARK: - Main Tab View
 

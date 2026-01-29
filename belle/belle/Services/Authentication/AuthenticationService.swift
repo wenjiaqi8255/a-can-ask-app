@@ -20,6 +20,7 @@ class AuthenticationService: AuthenticationServiceProtocol, ObservableObject {
 
     private let keychainService: KeychainServiceProtocol
     private var cancellables = Set<AnyCancellable>()
+    private var currentDelegate: AppleIDDelegate?
 
     // Key constants
     private let userKey = "com.belle.auth.user"
@@ -39,7 +40,10 @@ class AuthenticationService: AuthenticationServiceProtocol, ObservableObject {
     }
 
     func signIn() async throws {
-        await updateSignedInState(false, state: .signingIn)
+        await MainActor.run {
+            self.isSignedIn = false
+            self.authenticationState = .signingIn
+        }
 
         do {
             let credential = try await performAppleIDSignIn()
@@ -47,8 +51,8 @@ class AuthenticationService: AuthenticationServiceProtocol, ObservableObject {
             // Create user from credential
             let user = User(
                 id: credential.user,
-                email: credential.email,
-                name: credential.fullName?.formatted()
+                preferredLanguage: "en", // Default language, can be updated later
+                notificationsEnabled: true // Default notifications, can be updated later
             )
 
             // Store user and credential securely
@@ -59,10 +63,17 @@ class AuthenticationService: AuthenticationServiceProtocol, ObservableObject {
             }
 
             // Update state
-            await updateSignedInState(true, user: user, state: .signedIn)
+            await MainActor.run {
+                self.isSignedIn = true
+                self.currentUser = user
+                self.authenticationState = .signedIn
+            }
 
         } catch {
-            await updateSignedInState(false, state: .signedOut)
+            await MainActor.run {
+                self.isSignedIn = false
+                self.authenticationState = .signedOut
+            }
             throw AuthenticationError.signInFailed(error)
         }
     }
@@ -74,7 +85,11 @@ class AuthenticationService: AuthenticationServiceProtocol, ObservableObject {
             try keychainService.delete(forKey: credentialKey)
 
             // Update state
-            await updateSignedInState(false, state: .signedOut)
+            await MainActor.run {
+                self.isSignedIn = false
+                self.currentUser = nil
+                self.authenticationState = .signedOut
+            }
 
         } catch {
             throw AuthenticationError.signOutFailed(error)
@@ -89,30 +104,46 @@ class AuthenticationService: AuthenticationServiceProtocol, ObservableObject {
             }
 
             // Validate credential still exists
-            guard let credentialString: String = try keychainService.retrieve(String.self, forKey: credentialKey) else {
+            guard let _: String = try keychainService.retrieve(String.self, forKey: credentialKey) else {
                 // User exists but credential is missing, sign out
                 try await signOut()
                 return false
             }
 
             // Restore session
-            await updateSignedInState(true, user: storedUser, state: .signedIn)
+            await MainActor.run {
+                self.isSignedIn = true
+                self.currentUser = storedUser
+                self.authenticationState = .signedIn
+            }
 
             return true
 
         } catch {
-            await updateSignedInState(false, state: .signedOut)
+            await MainActor.run {
+                self.isSignedIn = false
+                self.currentUser = nil
+                self.authenticationState = .signedOut
+            }
             return false
         }
     }
 
     private func performAppleIDSignIn() async throws -> ASAuthorizationAppleIDCredential {
-        return try await withCheckedThrowingContinuation { continuation in
+        return try await withCheckedThrowingContinuation { [weak self] continuation in
+            guard let self = self else {
+                continuation.resume(throwing: AuthenticationError.systemError)
+                return
+            }
+
             let request = ASAuthorizationAppleIDProvider().createRequest()
             request.requestedScopes = [.fullName, .email]
 
             let controller = ASAuthorizationController(authorizationRequests: [request])
-            controller.delegate = AppleIDDelegate(continuation: continuation)
+            self.currentDelegate = AppleIDDelegate(continuation: continuation) { [weak self] delegate in
+                self?.currentDelegate = nil
+            }
+            controller.delegate = self.currentDelegate
             controller.performRequests()
         }
     }
@@ -129,11 +160,22 @@ class AuthenticationService: AuthenticationServiceProtocol, ObservableObject {
 
 // MARK: - Supporting Types
 
-enum AuthenticationState {
+enum AuthenticationState: Equatable {
     case signedOut
     case signingIn
     case signedIn
     case error(Error)
+
+    static func == (lhs: AuthenticationState, rhs: AuthenticationState) -> Bool {
+        switch (lhs, rhs) {
+        case (.signedOut, .signedOut), (.signingIn, .signingIn), (.signedIn, .signedIn):
+            return true
+        case (.error(let lhsError), .error(let rhsError)):
+            return lhsError.localizedDescription == rhsError.localizedDescription
+        default:
+            return false
+        }
+    }
 }
 
 enum AuthenticationError: LocalizedError {
@@ -178,9 +220,11 @@ enum AuthenticationError: LocalizedError {
 
 private class AppleIDDelegate: NSObject, ASAuthorizationControllerDelegate {
     private let continuation: CheckedContinuation<ASAuthorizationAppleIDCredential, Error>
+    private let onComplete: (AppleIDDelegate) -> Void
 
-    init(continuation: CheckedContinuation<ASAuthorizationAppleIDCredential, Error>) {
+    init(continuation: CheckedContinuation<ASAuthorizationAppleIDCredential, Error>, onComplete: @escaping (AppleIDDelegate) -> Void) {
         self.continuation = continuation
+        self.onComplete = onComplete
         super.init()
     }
 
@@ -190,10 +234,12 @@ private class AppleIDDelegate: NSObject, ASAuthorizationControllerDelegate {
         } else {
             continuation.resume(throwing: AuthenticationError.systemError)
         }
+        onComplete(self)
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
         continuation.resume(throwing: error)
+        onComplete(self)
     }
 }
 

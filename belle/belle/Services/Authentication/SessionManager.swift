@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import UIKit
 
 protocol SessionManagerProtocol: ObservableObject {
     var isSessionActive: Bool { get }
@@ -101,9 +102,16 @@ class SessionManager: SessionManagerProtocol, ObservableObject {
 
         // Setup session expiry timer
         sessionExpiryTimer?.invalidate()
-        sessionExpiryTimer = Timer.scheduledTimer(withTimeInterval: sessionData.expiryDate.timeIntervalSince(Date()), repeats: false) { [weak self] _ in
+        let timeUntilExpiry = sessionData.expiryDate.timeIntervalSince(Date())
+        sessionExpiryTimer = Timer.scheduledTimer(withTimeInterval: timeUntilExpiry, repeats: false) { [weak self] _ in
             Task { @MainActor in
-                self?.clearSessionState()
+                guard let self = self else { return }
+                // Check if this timer callback is still valid
+                if let sessionData: SessionData = try? self.keychainService.retrieve(SessionData.self, forKey: self.sessionKey) {
+                    if Date() >= sessionData.expiryDate {
+                        await self.clearSessionState()
+                    }
+                }
             }
         }
     }

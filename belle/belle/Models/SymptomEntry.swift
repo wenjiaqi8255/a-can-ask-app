@@ -1,4 +1,5 @@
 import Foundation
+import CloudKit
 
 struct SymptomEntry: Identifiable, Codable {
     let id: UUID
@@ -7,6 +8,7 @@ struct SymptomEntry: Identifiable, Codable {
     let timestamp: Date
     let llmAnalysis: String
     let userID: String
+    var cloudKitRecordID: CKRecord.ID?
 
     init(bodyPart: String, painLevel: Int, llmAnalysis: String, userID: String) {
         self.id = UUID()
@@ -15,6 +17,18 @@ struct SymptomEntry: Identifiable, Codable {
         self.timestamp = Date()
         self.llmAnalysis = llmAnalysis
         self.userID = userID
+        self.cloudKitRecordID = nil
+    }
+
+    // For CloudKit integration
+    init(id: UUID, bodyPart: String, painLevel: Int, timestamp: Date, llmAnalysis: String, userID: String, cloudKitRecordID: CKRecord.ID? = nil) {
+        self.id = id
+        self.bodyPart = bodyPart
+        self.painLevel = painLevel
+        self.timestamp = timestamp
+        self.llmAnalysis = llmAnalysis
+        self.userID = userID
+        self.cloudKitRecordID = cloudKitRecordID
     }
 
     // Validation for pain level (1-10 scale)
@@ -36,6 +50,39 @@ struct SymptomEntry: Identifiable, Codable {
         default:
             return "Unknown"
         }
+    }
+
+    // MARK: - Codable Support
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case bodyPart
+        case painLevel
+        case timestamp
+        case llmAnalysis
+        case userID
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        bodyPart = try container.decode(String.self, forKey: .bodyPart)
+        painLevel = try container.decode(Int.self, forKey: .painLevel)
+        timestamp = try container.decode(Date.self, forKey: .timestamp)
+        llmAnalysis = try container.decode(String.self, forKey: .llmAnalysis)
+        userID = try container.decode(String.self, forKey: .userID)
+        cloudKitRecordID = nil // Not stored in Codable
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(bodyPart, forKey: .bodyPart)
+        try container.encode(painLevel, forKey: .painLevel)
+        try container.encode(timestamp, forKey: .timestamp)
+        try container.encode(llmAnalysis, forKey: .llmAnalysis)
+        try container.encode(userID, forKey: .userID)
+        // cloudKitRecordID is not encoded
     }
 }
 

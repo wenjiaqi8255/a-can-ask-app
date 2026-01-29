@@ -103,7 +103,9 @@ struct SignInView: View {
             }
         }
         .onChange(of: authViewModel.isSignedIn) { isSignedIn in
+            print("🔄 isSignedIn changed to: \(isSignedIn)")
             if isSignedIn {
+                print("✅ Login detected - triggering success callback")
                 onSignInSuccess?()
             }
         }

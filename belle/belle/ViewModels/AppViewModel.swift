@@ -16,11 +16,24 @@ class AppViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     init(
-        cloudKitService: CloudKitServiceProtocol = CloudKitService(),
-        edgeFunctionService: EdgeFunctionServiceProtocol = EdgeFunctionService()
+        cloudKitService: CloudKitServiceProtocol? = nil,
+        edgeFunctionService: EdgeFunctionServiceProtocol? = nil
     ) {
-        self.cloudKitService = cloudKitService
-        self.edgeFunctionService = edgeFunctionService
+        // Create services on main actor to avoid isolation warnings
+        if let cloudKitService = cloudKitService, let edgeFunctionService = edgeFunctionService {
+            self.cloudKitService = cloudKitService
+            self.edgeFunctionService = edgeFunctionService
+        } else {
+            // Create default services synchronously
+            #if DEBUG
+            // Use mock service for development/testing
+            self.cloudKitService = MockCloudKitService()
+            #else
+            // Use real CloudKit service for production
+            self.cloudKitService = CloudKitService()
+            #endif
+            self.edgeFunctionService = EdgeFunctionService()
+        }
         setupSubscriptions()
     }
 
@@ -102,7 +115,7 @@ class AppViewModel: ObservableObject {
     }
 
     func deleteSymptomEntry(_ entry: SymptomEntry) async {
-        guard let user = currentUser else { return }
+        guard currentUser != nil else { return }
 
         do {
             try await cloudKitService.deleteSymptomEntry(entry)

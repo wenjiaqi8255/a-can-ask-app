@@ -11,10 +11,10 @@ class AuthViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var showingError: Bool = false
 
-    private let authenticationService: AuthenticationServiceProtocol
+    private let authenticationService: any AuthenticationServiceProtocol
     private var cancellables = Set<AnyCancellable>()
 
-    init(authenticationService: AuthenticationServiceProtocol? = nil) {
+    init(authenticationService: (any AuthenticationServiceProtocol)? = nil) {
         self.authenticationService = authenticationService ?? AuthenticationService()
         setupBindings()
     }
@@ -25,6 +25,8 @@ class AuthViewModel: ObservableObject {
 
         do {
             try await authenticationService.signIn()
+            // Manually trigger state update after successful sign in
+            updateStateFromService()
         } catch {
             showError(error.localizedDescription)
         }
@@ -38,6 +40,8 @@ class AuthViewModel: ObservableObject {
 
         do {
             try await authenticationService.signOut()
+            // Manually trigger state update after successful sign out
+            updateStateFromService()
         } catch {
             showError(error.localizedDescription)
         }
@@ -65,38 +69,65 @@ class AuthViewModel: ObservableObject {
     }
 
     private func setupBindings() {
-        // Bind to authentication service state
-        authenticationService.$isSignedIn
-            .receive(on: RunLoop.main)
-            .assign(to: &$isSignedIn)
+        // Since we're dealing with protocol types, we'll use observation pattern
+        // with immediate state sync and proper change notification
 
-        authenticationService.$currentUser
-            .receive(on: RunLoop.main)
-            .assign(to: &$currentUser)
+        // Initial state sync
+        updateStateFromService()
 
-        // Handle authentication state changes
-        authenticationService.$authenticationState
-            .receive(on: RunLoop.main)
-            .sink { [weak self] state in
-                switch state {
-                case .signingIn:
-                    self?.isLoading = true
-                    self?.clearError()
-                case .signedIn:
-                    self?.isLoading = false
-                    self?.clearError()
-                case .signedOut:
-                    self?.isLoading = false
-                    self?.clearError()
-                case .error(let error):
-                    self?.isLoading = false
-                    self?.showError(error.localizedDescription)
-                }
+        // Set up periodic checking with debouncing to avoid excessive updates
+        Timer.publish(every: 0.5, on: .main, in: .common)
+            .autoconnect()
+            .debounce(for: .milliseconds(100), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.updateStateFromService()
             }
             .store(in: &cancellables)
     }
 
-    private func showError(_ message: String) {
+    private func updateStateFromService() {
+        Task { @MainActor in
+            // Update state from the authentication service
+            let newIsSignedIn = authenticationService.isSignedIn
+            let newCurrentUser = authenticationService.currentUser
+            let newState = authenticationService.authenticationState
+
+            // Only update if values have changed to avoid unnecessary UI updates
+            if self.isSignedIn != newIsSignedIn {
+                self.isSignedIn = newIsSignedIn
+            }
+
+            if self.currentUser?.id != newCurrentUser?.id {
+                self.currentUser = newCurrentUser
+            }
+
+            // Handle authentication state changes
+            switch newState {
+            case .signingIn:
+                if !self.isLoading {
+                    self.isLoading = true
+                    self.clearError()
+                }
+            case .signedIn:
+                if self.isLoading {
+                    self.isLoading = false
+                    self.clearError()
+                }
+            case .signedOut:
+                if self.isLoading {
+                    self.isLoading = false
+                    self.clearError()
+                }
+            case .error(let error):
+                if self.isLoading {
+                    self.isLoading = false
+                    self.showError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func showError(_ message: String) {
         errorMessage = message
         showingError = true
     }
@@ -129,8 +160,8 @@ class MockAuthenticationService: AuthenticationServiceProtocol {
 
         let mockUser = User(
             id: "mock-user-123",
-            email: "test@example.com",
-            name: "Test User"
+            preferredLanguage: "en",
+            notificationsEnabled: true
         )
 
         currentUser = mockUser
@@ -152,8 +183,8 @@ class MockAuthenticationService: AuthenticationServiceProtocol {
         // Simulate existing session
         currentUser = User(
             id: "mock-user-123",
-            email: "test@example.com",
-            name: "Test User"
+            preferredLanguage: "en",
+            notificationsEnabled: true
         )
         isSignedIn = true
         authenticationState = .signedIn

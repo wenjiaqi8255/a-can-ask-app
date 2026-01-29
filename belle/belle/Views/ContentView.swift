@@ -96,34 +96,11 @@ struct ContentView: View {
 
     private var body3DView: some View {
         VStack(spacing: 12) {
-            Text("Tap on a body part to track symptoms")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-
-            // Placeholder 3D view - will be replaced with actual SceneKit implementation
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color(.systemGray6))
-                .frame(height: 300)
-                .overlay(
-                    VStack(spacing: 12) {
-                        Image(systemName: "figure.walk")
-                            .font(.system(size: 60))
-                            .foregroundColor(.blue)
-                        Text("3D Body Model")
-                            .font(.headline)
-                        Text("Coming in Story 1.4")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                )
-                .onTapGesture {
-                    // Simulate body part selection for now
-                    let bodyParts = ["head", "neck", "shoulders", "back", "arms", "hands", "legs", "feet"]
-                    selectedBodyPart = bodyParts.randomElement()
-                    showingPainLevelSelector = true
-                }
+            Body3DView { bodyPart in
+                selectedBodyPart = bodyPart
+                showingPainLevelSelector = true
+            }
         }
-        .padding()
         .background(Color(.systemBackground))
         .cornerRadius(16)
         .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
