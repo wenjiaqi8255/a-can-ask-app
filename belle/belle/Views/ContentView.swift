@@ -3,6 +3,7 @@ import SceneKit
 
 struct ContentView: View {
     @StateObject private var appViewModel = AppViewModel()
+    @EnvironmentObject var authViewModel: AuthViewModel
     @State private var selectedBodyPart: String?
     @State private var showingPainLevelSelector = false
     @State private var showingSettings = false
@@ -60,8 +61,15 @@ struct ContentView: View {
                 }
             }
             .onAppear {
-                // Setup mock user for development
-                appViewModel.setCurrentUser(.mockUser)
+                // Set user from authentication service
+                if let currentUser = authViewModel.currentUser {
+                    appViewModel.setCurrentUser(currentUser)
+                }
+            }
+            .onChange(of: authViewModel.currentUser) { newUser in
+                if let newUser = newUser {
+                    appViewModel.setCurrentUser(newUser)
+                }
             }
         }
     }

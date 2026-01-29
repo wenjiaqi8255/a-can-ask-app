@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor
 struct SettingsView: View {
     let user: User?
+    @EnvironmentObject var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var notificationsEnabled = true
     @State private var darkModeEnabled = false
@@ -96,6 +97,15 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("About")
+                }
+
+                // Account Management Section
+                Section {
+                    HStack {
+                        SignOutButton(authViewModel: authViewModel, style: .destructive)
+                    }
+                } header: {
+                    Text("Account Management")
                 }
 
                 // Development Section
