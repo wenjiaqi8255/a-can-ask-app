@@ -1,0 +1,22 @@
+name = "belle-edge-functions"
+main = "src/index.ts"
+compatibility_date = "2024-01-01"
+
+[env.production]
+# API keys should be set via:
+# wrangler secret put SILICONFLOW_API_KEY "your-key-here"
+
+[vars]
+SILICONFLOW_API_KEY = ""
+
+[[routes]]
+pattern = "api/*"
+zone_name = "your-zone.dev" # Update with actual zone
+
+[build]
+command = "npm run build"
+watch_dirs = ["src"]
+
+[build.upload]
+format = "modules"
+main = "./index.js"

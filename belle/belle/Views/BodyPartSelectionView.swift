@@ -38,7 +38,7 @@ struct BodyPartSelectionView: View {
             if let selectedPart = viewModel.selectedBodyPart {
                 selectedBodyPartInfo(selectedPart)
                     .padding()
-                    .transition(.move(edge: .top).combined(with: .opacity)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             // Clear selection button
