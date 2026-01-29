@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Combine
 @testable import belle
 
 /// Mock implementation of EdgeFunctionService for testing
