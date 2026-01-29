@@ -2,7 +2,7 @@ import Foundation
 import SceneKit
 import UIKit
 
-struct BodyPartRegion {
+struct DetectedBodyRegion {
     let name: String
     let displayName: String
     let boundingBox: BoundingBox
@@ -33,7 +33,7 @@ class BodyPartDetector {
     // MARK: - Properties
 
     private weak var sceneView: SCNView?
-    private var bodyPartRegions: [String: BodyPartRegion] = [:]
+    private var bodyPartRegions: [String: DetectedBodyRegion] = [:]
     private var highlightedBodyPart: String?
     private var bodyPartNodes: [String: SCNNode] = [:]
 
@@ -53,8 +53,8 @@ class BodyPartDetector {
 
     private func setupBodyPartRegions() {
         // Define anatomical regions with their properties
-        let regions: [BodyPartRegion] = [
-            BodyPartRegion(
+        let regions: [DetectedBodyRegion] = [
+            DetectedBodyRegion(
                 name: "head",
                 displayName: "Head",
                 boundingBox: BoundingBox(
@@ -66,7 +66,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Head and face area"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "chest",
                 displayName: "Chest",
                 boundingBox: BoundingBox(
@@ -78,7 +78,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Chest and upper torso area"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "abdomen",
                 displayName: "Abdomen",
                 boundingBox: BoundingBox(
@@ -90,7 +90,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Abdomen and stomach area"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "left_shoulder",
                 displayName: "Left Shoulder",
                 boundingBox: BoundingBox(
@@ -102,7 +102,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Left shoulder area"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "right_shoulder",
                 displayName: "Right Shoulder",
                 boundingBox: BoundingBox(
@@ -114,7 +114,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Right shoulder area"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "left_arm",
                 displayName: "Left Arm",
                 boundingBox: BoundingBox(
@@ -126,7 +126,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Left arm including elbow"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "right_arm",
                 displayName: "Right Arm",
                 boundingBox: BoundingBox(
@@ -138,7 +138,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Right arm including elbow"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "left_hand",
                 displayName: "Left Hand",
                 boundingBox: BoundingBox(
@@ -150,7 +150,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Left hand and fingers"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "right_hand",
                 displayName: "Right Hand",
                 boundingBox: BoundingBox(
@@ -162,7 +162,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Right hand and fingers"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "left_leg",
                 displayName: "Left Leg",
                 boundingBox: BoundingBox(
@@ -174,7 +174,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Left leg including knee"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "right_leg",
                 displayName: "Right Leg",
                 boundingBox: BoundingBox(
@@ -186,7 +186,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Right leg including knee"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "left_foot",
                 displayName: "Left Foot",
                 boundingBox: BoundingBox(
@@ -198,7 +198,7 @@ class BodyPartDetector {
                 accessibilityLabel: "Left foot and ankle"
             ),
 
-            BodyPartRegion(
+            DetectedBodyRegion(
                 name: "right_foot",
                 displayName: "Right Foot",
                 boundingBox: BoundingBox(
@@ -308,7 +308,7 @@ class BodyPartDetector {
         self.highlightedBodyPart = nil
     }
 
-    private func createHighlightNode(for region: BodyPartRegion) -> SCNNode {
+    private func createHighlightNode(for region: DetectedBodyRegion) -> SCNNode {
         // Create a wireframe box for highlighting
         let size = SCNVector3(
             region.boundingBox.max.x - region.boundingBox.min.x,
@@ -362,11 +362,11 @@ class BodyPartDetector {
 
     // MARK: - Body Part Information
 
-    func getBodyPartInfo(_ name: String) -> BodyPartRegion? {
+    func getBodyPartInfo(_ name: String) -> DetectedBodyRegion? {
         return bodyPartRegions[name]
     }
 
-    func getAllBodyParts() -> [BodyPartRegion] {
+    func getAllBodyParts() -> [DetectedBodyRegion] {
         return Array(bodyPartRegions.values).sorted { $0.displayName < $1.displayName }
     }
 

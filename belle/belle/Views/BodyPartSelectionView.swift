@@ -10,7 +10,6 @@ import SwiftUI
 struct BodyPartSelectionView: View {
 
     @StateObject private var viewModel = BodyPartSelectionViewModel()
-    @StateObject private var highlightSystem: BodyPartHighlightSystem?
 
     let onBodyPartSelected: (BodyPart) -> Void
 
@@ -18,7 +17,16 @@ struct BodyPartSelectionView: View {
         VStack(spacing: 0) {
             // 3D Body View with selection
             SceneKitView(
-                selectedBodyPart: $viewModel.selectedBodyPart,
+                selectedBodyPart: Binding(
+                    get: { viewModel.selectedBodyPart?.id },
+                    set: { newValue in
+                        if let newValue = newValue {
+                            Task { await viewModel.selectBodyPart(newValue) }
+                        } else {
+                            Task { await viewModel.clearSelection() }
+                        }
+                    }
+                ),
                 isLoading: .constant(false),
                 errorMessage: .constant(nil),
                 onBodyPartSelected: { bodyPartID in
@@ -49,7 +57,6 @@ struct BodyPartSelectionView: View {
                     onClear: {
                         Task {
                             await viewModel.clearSelection()
-                            highlightSystem?.clearHighlight()
                         }
                     }
                 )

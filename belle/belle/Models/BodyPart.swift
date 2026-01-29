@@ -7,6 +7,32 @@
 
 import Foundation
 
+// MARK: - BodyPartRegion
+
+enum BodyPartRegion: CaseIterable, Equatable {
+    case head
+    case torso
+    case arms
+    case legs
+
+    var displayName: String {
+        switch self {
+        case .head: return "Head"
+        case .torso: return "Torso"
+        case .arms: return "Arms"
+        case .legs: return "Legs"
+        }
+    }
+}
+
+// MARK: - BodyPartCategory
+
+enum BodyPartCategory: Equatable {
+    case primary
+    case secondary
+    case detail
+}
+
 // MARK: - BodyPart Model
 
 struct BodyPart: Identifiable, Equatable {
@@ -36,32 +62,6 @@ struct BodyPart: Identifiable, Equatable {
     var localizedDescription: String {
         localizedName ?? name
     }
-}
-
-// MARK: - BodyPartRegion
-
-enum BodyPartRegion: CaseIterable, Equatable {
-    case head
-    case torso
-    case arms
-    case legs
-
-    var displayName: String {
-        switch self {
-        case .head: return "Head"
-        case .torso: return "Torso"
-        case .arms: return "Arms"
-        case .legs: return "Legs"
-        }
-    }
-}
-
-// MARK: - BodyPartCategory
-
-enum BodyPartCategory: Equatable {
-    case primary
-    case secondary
-    case detail
 }
 
 // MARK: - BodyPartTaxonomy

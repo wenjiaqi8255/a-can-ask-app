@@ -8,6 +8,7 @@
 import Foundation
 import SceneKit
 import UIKit
+import Combine
 
 // MARK: - HighlightState
 
@@ -21,7 +22,7 @@ enum HighlightState {
 
 // MARK: - BodyPartHighlightSystem
 
-class BodyPartHighlightSystem {
+class BodyPartHighlightSystem: ObservableObject {
 
     private weak var sceneView: SCNView?
     private var originalMaterials: [String: SCNMaterial] = [:]
@@ -37,7 +38,8 @@ class BodyPartHighlightSystem {
 
     func highlightBodyPart(_ bodyPartID: String) {
         guard let sceneView = sceneView,
-              let node = findNode(named: bodyPartID, in: sceneView.scene?.rootNode) else {
+              let scene = sceneView.scene,
+              let node = findNode(named: bodyPartID, in: scene.rootNode) else {
             return
         }
 
@@ -58,14 +60,16 @@ class BodyPartHighlightSystem {
     }
 
     func clearHighlight() {
-        guard let sceneView = sceneView else { return }
+        guard let sceneView = sceneView,
+              let scene = sceneView.scene else { return }
 
         // Restore original materials for all highlighted nodes
         for bodyPartID in highlightedNodes {
-            if let node = findNode(named: bodyPartID, in: sceneView.scene?.rootNode),
-               let originalMaterial = originalMaterials[bodyPartID] {
-                node.geometry?.firstMaterial = originalMaterial
+            guard let node = findNode(named: bodyPartID, in: scene.rootNode),
+                  let originalMaterial = originalMaterials[bodyPartID] else {
+                continue
             }
+            node.geometry?.firstMaterial = originalMaterial
         }
 
         // Clear tracking
@@ -75,10 +79,11 @@ class BodyPartHighlightSystem {
 
     func setHighlightState(_ state: HighlightState, for bodyPartID: String) {
         switch state {
-        case .default:
+        case .normal:
             if let originalMaterial = originalMaterials[bodyPartID] {
                 guard let sceneView = sceneView,
-                      let node = findNode(named: bodyPartID, in: sceneView.scene?.rootNode) else {
+                      let scene = sceneView.scene,
+                      let node = findNode(named: bodyPartID, in: scene.rootNode) else {
                     return
                 }
                 node.geometry?.firstMaterial = originalMaterial
