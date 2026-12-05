@@ -26,13 +26,19 @@ class AppViewModel: ObservableObject {
         } else {
             // Create default services synchronously
             #if DEBUG
-            // Use mock service for development/testing
+            // Use mock services for development/testing
             self.cloudKitService = MockCloudKitService()
+            if DemoModeConfig.isActive {
+                // Demo 态不发真实 LLM 请求
+                self.edgeFunctionService = DemoEdgeFunctionService()
+            } else {
+                self.edgeFunctionService = EdgeFunctionService()
+            }
             #else
             // Use real CloudKit service for production
             self.cloudKitService = CloudKitService()
-            #endif
             self.edgeFunctionService = EdgeFunctionService()
+            #endif
         }
         setupSubscriptions()
     }

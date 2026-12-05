@@ -33,6 +33,14 @@ class SyncManager: ObservableObject {
     // MARK: - Public Methods
 
     func syncAll() async {
+        #if DEBUG
+        // demo 态硬禁云同步，避免假会话触发真实 CloudKit 请求。
+        if DemoModeConfig.isActive {
+            print("[Demo] syncAll skipped")
+            return
+        }
+        #endif
+
         await MainActor.run {
             isSyncing = true
             syncError = nil
@@ -142,6 +150,14 @@ class SyncManager: ObservableObject {
     // MARK: - Background Task Management
 
     private func setupBackgroundTasks() {
+        #if DEBUG
+        // demo 态不注册后台同步、不创建 CloudKit 订阅（启动时零网络）。
+        if DemoModeConfig.isActive {
+            print("[Demo] background sync disabled")
+            return
+        }
+        #endif
+
         // Register background sync task
         BGTaskScheduler.shared.register(forTaskWithIdentifier: backgroundSyncTaskIdentifier, using: nil) { task in
             self.handleBackgroundSync(task as! BGAppRefreshTask)

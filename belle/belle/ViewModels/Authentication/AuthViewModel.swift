@@ -15,7 +15,17 @@ class AuthViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     init(authenticationService: (any AuthenticationServiceProtocol)? = nil) {
-        self.authenticationService = authenticationService ?? AuthenticationService()
+        if let authenticationService {
+            self.authenticationService = authenticationService
+        } else {
+            #if DEBUG
+            self.authenticationService = DemoModeConfig.isActive
+                ? MockAuthenticationService(delay: 0.1, isSignedIn: true)
+                : AuthenticationService()
+            #else
+            self.authenticationService = AuthenticationService()
+            #endif
+        }
         setupBindings()
     }
 
@@ -60,6 +70,8 @@ class AuthViewModel: ObservableObject {
             isSignedIn = false
         }
 
+        // Push the service's restored state immediately; don't wait for the 0.5s timer tick.
+        updateStateFromService()
         isLoading = false
     }
 
@@ -143,8 +155,17 @@ class MockAuthenticationService: AuthenticationServiceProtocol {
     /// When true, signIn() will always succeed (for deterministic testing)
     var shouldSucceed: Bool = true
 
-    init(delay: TimeInterval = 1.0) {
+    init(delay: TimeInterval = 1.0, isSignedIn: Bool = false) {
         self.delay = delay
+        if isSignedIn {
+            self.currentUser = User(
+                id: "mock-user-123",
+                preferredLanguage: "en",
+                notificationsEnabled: true
+            )
+            self.isSignedIn = true
+            self.authenticationState = .signedIn
+        }
     }
 
     /// Creates a mock service that always succeeds

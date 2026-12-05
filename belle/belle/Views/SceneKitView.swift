@@ -33,8 +33,10 @@ struct SceneKitView: UIViewRepresentable {
         // Force target FPS for better performance
         scnView.preferredFramesPerSecond = 60
 
-        // Show FPS and statistics for testing
-        scnView.showsStatistics = true
+        // Show FPS and statistics for testing (hidden in demo screenshots)
+        #if DEBUG
+        scnView.showsStatistics = !DemoModeConfig.isActive
+        #endif
 
         // Set up the camera
         setupCamera(scnView)

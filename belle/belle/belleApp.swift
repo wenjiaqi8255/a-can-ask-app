@@ -24,8 +24,14 @@ struct belleApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        // Register for remote notifications
+        #if DEBUG
+        // demo 态不请求通知授权，截图/UAT 不被系统弹窗打断。
+        if !DemoModeConfig.isActive {
+            registerForRemoteNotifications()
+        }
+        #else
         registerForRemoteNotifications()
+        #endif
     }
 
     var body: some Scene {
