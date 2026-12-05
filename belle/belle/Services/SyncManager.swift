@@ -153,7 +153,41 @@ class SyncManager: ObservableObject {
                 try await CloudKitSubscriptionManager.shared.createAllSubscriptions()
                 print("✅ CloudKit subscriptions set up successfully")
             } catch {
+                // Enhanced error logging for CloudKit subscription failures
                 print("❌ Failed to set up CloudKit subscriptions: \(error)")
+
+                // Log detailed error information if it's a CKError
+                if let ckError = error as? CKError {
+                    print("📋 CloudKit Error Details:")
+                    print("   Error Code: \(ckError.code.rawValue)")
+                    print("   Error Domain: \(ckError.localizedDescription)")
+                    print("   Error Type: \(ckError.code)")
+
+                    // Log specific recommendations based on error type
+                    switch ckError.code {
+                    case .serverRejectedRequest:
+                        print("   ℹ️ Server rejected the subscription request (possibly due to rate limiting or invalid parameters)")
+                        print("   💡 App will continue with mock CloudKit service for development")
+
+                    case .badContainer:
+                        print("   ℹ️ CloudKit container 'iCloud.com.wenjiaqi.belle' not found or not configured")
+                        print("   💡 Please verify container exists in CloudKit Dashboard")
+                        print("   💡 App will continue with mock CloudKit service for development")
+
+                    case .networkFailure, .networkUnavailable:
+                        print("   ℹ️ Network connectivity issue")
+                        print("   💡 Subscriptions will be retried on next app launch")
+
+                    default:
+                        print("   ℹ️ Unexpected CloudKit error occurred")
+                        print("   💡 App will continue with mock CloudKit service for development")
+                    }
+                } else {
+                    print("   ℹ️ Non-CloudKit error: \(error.localizedDescription)")
+                }
+
+                // Continue gracefully - app will use mock service for development
+                print("ℹ️ App will continue functioning with mock CloudKit service")
             }
         }
 

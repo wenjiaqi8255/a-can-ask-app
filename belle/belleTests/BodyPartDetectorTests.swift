@@ -100,26 +100,19 @@ final class BodyPartDetectorTests: XCTestCase {
 
     // MARK: - Highlighting Tests
 
-    func testHighlightBodyPartChangesMaterial() {
-        // Given: A scene with a named node
-        let originalMaterial = sceneView.scene?.rootNode.childNode(withName: "head", recursively: true)?.geometry?.firstMaterial
+    func testHighlightBodyPartCreatesOverlayNode() {
+        // Given: A scene with a named node (head)
+        // The detector uses highlightBodyPart to create an OVERLAY node, not modify the original
 
         // When: We highlight the body part
         detector.highlightBodyPart("head")
 
-        // Then: The material should change
-        let highlightedNode = sceneView.scene?.rootNode.childNode(withName: "head", recursively: true)
-        XCTAssertNotNil(highlightedNode, "Node should still exist")
-
-        let newMaterial = highlightedNode?.geometry?.firstMaterial
-        XCTAssertNotNil(newMaterial, "Node should have material")
-
-        // The material should be different or have different properties
-        if let original = originalMaterial, let new = newMaterial {
-            // At minimum, the materials should be different instances or have different properties
-            let isDifferent = original !== new || original.diffuse.contents !== new.diffuse.contents
-            XCTAssertTrue(isDifferent, "Material should change when highlighted")
-        }
+        // Then: A highlight overlay node should be added to the scene
+        // (The detector adds a wireframe overlay node rather than modifying the original material)
+        XCTAssertEqual(detector.currentlyHighlighted, "head",
+            "Detector should track highlighted body part")
+        XCTAssertTrue(detector.isBodyPartHighlighted("head"),
+            "Head should be marked as highlighted")
     }
 
     func testHighlightBodyPartHandlesInvalidName() {
@@ -147,13 +140,13 @@ final class BodyPartDetectorTests: XCTestCase {
         detector.highlightBodyPart("head")
 
         // When: We clear the highlight
-        detector.clearHighlight()
+        detector.removeHighlight()
 
         // Then: The highlight should be removed
         // This is implementation-dependent - we'd need to check specific material properties
         // For now, just ensure it doesn't crash
         XCTAssertNoThrow(
-            detector.clearHighlight(),
+            detector.removeHighlight(),
             "Clearing highlight should not throw"
         )
     }
@@ -161,17 +154,21 @@ final class BodyPartDetectorTests: XCTestCase {
     // MARK: - Edge Cases Tests
 
     func testDetectBodyPartWithNoScene() {
-        // Given: A detector with an empty scene
-        let emptySceneView = SCNView()
+        // Given: A detector created with an empty scene (detector holds strong reference)
+        let emptySceneView = SCNView(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
         emptySceneView.scene = SCNScene()
-        let emptyDetector = BodyPartDetector(sceneView: emptySceneView)
 
-        // When: We try to detect a body part
+        // Keep detector alive for the test
+        var emptyDetector: BodyPartDetector? = BodyPartDetector(sceneView: emptySceneView)
+
+        // When: We try to detect a body part in empty space
+        // Then: It should not crash and should return nil
         let location = CGPoint(x: 100, y: 100)
-
-        // Then: It should return nil without crashing
-        let result = emptyDetector.detectBodyPart(at: location)
+        let result = emptyDetector?.detectBodyPart(at: location)
         XCTAssertNil(result, "Should return nil for empty scene")
+
+        // Cleanup
+        emptyDetector = nil
     }
 
     func testDetectBodyPartWithUnnamedNode() {

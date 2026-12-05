@@ -52,8 +52,9 @@ class PerformanceMonitor {
 
     private func setupMonitoring() {
         displayLink = CADisplayLink(target: self, selector: #selector(updatePerformanceMetrics))
-        displayLink?.preferredFramesPerSecond = 60
-        displayLink?.add(to: .main, forMode: .common)
+        // Reduced from 30 to 10 FPS to decrease overhead
+        displayLink?.preferredFramesPerSecond = 10
+        displayLink?.add(to: .main, forMode: .default)
     }
 
     private func setupMemoryWarningObserver() {
@@ -100,8 +101,8 @@ class PerformanceMonitor {
             delegate?.performanceMetricsUpdated(fps: currentFPS, memoryUsage: memoryUsage)
         }
 
-        // Update memory usage periodically
-        if frameCount % 30 == 0 { // Every 30 frames
+        // Update memory usage periodically - reduced from every 30 to every 60 frames
+        if frameCount % 60 == 0 { // Every 60 frames (reduced overhead)
             updateMemoryUsage()
         }
     }
@@ -278,6 +279,14 @@ class PerformanceMonitor {
     func resetOptimization() {
         isOptimizationEnabled = false
         setOptimizationLevel(.none)
+    }
+
+    func pauseMonitoring() {
+        displayLink?.isPaused = true
+    }
+
+    func resumeMonitoring() {
+        displayLink?.isPaused = false
     }
 
     // MARK: - Performance Queries

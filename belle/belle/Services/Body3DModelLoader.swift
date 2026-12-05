@@ -3,6 +3,7 @@ import SceneKit
 import UIKit
 import Combine
 
+@MainActor
 class Body3DModelLoader: ObservableObject {
 
     // MARK: - Properties
@@ -15,12 +16,28 @@ class Body3DModelLoader: ObservableObject {
     private let errorManager = BodyModelErrorManager()
     private var cancellables = Set<AnyCancellable>()
 
+    // Testing mode to bypass device compatibility checks
+    var isTestingMode = false
+
     // Model configuration
     private let modelFilenames = [
         "human_body_male.usdz",
         "human_body_female.usdz",
         "human_body_neutral.usdz"
     ]
+
+    // Static cache to check if USDZ models exist at startup (prevents repeated failed attempts)
+    // Uses a closure that captures the filenames array
+    private static let hasBundledModels: Bool = {
+        let filenames = [
+            "human_body_male.usdz",
+            "human_body_female.usdz",
+            "human_body_neutral.usdz"
+        ]
+        return filenames.contains { filename in
+            Bundle.main.url(forResource: filename.replacingOccurrences(of: ".usdz", with: ""), withExtension: "usdz") != nil
+        }
+    }()
 
     private let preferredModel = "human_body_neutral.usdz"
     private var currentModelIdentifier = "default_body_model"
@@ -35,6 +52,7 @@ class Body3DModelLoader: ObservableObject {
     // MARK: - Public Interface
 
     func loadBodyModel(preferredStrategy: LoadingStrategy = .bundled) async throws -> SCNNode {
+        print("🔍 [Body3DModelLoader] Starting loadBodyModel with strategy: \(preferredStrategy)")
         isLoading = true
         errorMessage = nil
         loadingProgress = 0.0
@@ -43,29 +61,64 @@ class Body3DModelLoader: ObservableObject {
             isLoading = false
         }
 
-        // Check device compatibility first
-        if let compatibilityError = errorManager.checkDeviceCompatibility() {
-            throw errorManager.handleError(compatibilityError, context: "Device compatibility check")
+        // Check device compatibility first (skip in testing mode or when using fallback)
+        if !isTestingMode && preferredStrategy != .fallback {
+            print("🔍 [Body3DModelLoader] Checking device compatibility...")
+            if let compatibilityError = errorManager.checkDeviceCompatibility() {
+                print("❌ [Body3DModelLoader] Device compatibility error: \(compatibilityError)")
+                // Don't throw - instead try fallback directly
+                print("🔄 [Body3DModelLoader] Device check failed, trying fallback strategy")
+                errorMessage = nil
+                return try await loadBodyModel(preferredStrategy: .fallback)
+            }
+            print("✅ [Body3DModelLoader] Device compatibility OK")
+        } else {
+            if isTestingMode {
+                print("🧪 [Body3DModelLoader] Testing mode: skipping device compatibility check")
+            } else if preferredStrategy == .fallback {
+                print("🔄 [Body3DModelLoader] Fallback strategy: skipping device compatibility check")
+            }
         }
 
         // Attempt loading with retry logic
+        print("🔍 [Body3DModelLoader] Starting loadWithRetry...")
         do {
             let modelNode = try await loadWithRetry(strategy: preferredStrategy)
+            print("✅ [Body3DModelLoader] Model loaded successfully")
+            print("🔍 [Body3DModelLoader] Model name: \(modelNode.name ?? "nil")")
+            print("🔍 [Body3DModelLoader] Model children: \(modelNode.childNodes.count)")
             loadedModel = modelNode
             currentModelIdentifier = "loaded_model_\(Date().timeIntervalSince1970)"
             return modelNode
         } catch {
+            print("❌ [Body3DModelLoader] Load failed: \(error)")
             let bodyModelError = errorManager.handleError(error, context: "3D model loading")
             errorMessage = bodyModelError.localizedDescription
 
             // Try fallback strategy
             if preferredStrategy != .fallback {
-                print("Primary loading failed, trying fallback strategy")
+                print("🔄 [Body3DModelLoader] Primary loading failed, trying fallback strategy")
+                errorMessage = nil  // Clear error before attempting fallback
                 return try await loadBodyModel(preferredStrategy: .fallback)
             }
 
             throw bodyModelError
         }
+    }
+
+    /// Direct loading path that bypasses retry loops when USDZ files don't exist
+    /// This is the optimal path when no bundled models are available
+    func loadBodyModelDirect() async throws -> SCNNode {
+        print("🚀 [Body3DModelLoader] Direct loading: skipping bundled model checks")
+
+        // If no USDZ files exist, go straight to fallback
+        guard Self.hasBundledModels else {
+            print("ℹ️ [Body3DModelLoader] No USDZ files, using fallback directly")
+            return try await createFallbackModel()
+        }
+
+        // Otherwise try normal loading
+        return try await loadBodyModel(preferredStrategy: .bundled)
     }
 
     func preloadModel() async {
@@ -84,21 +137,38 @@ class Body3DModelLoader: ObservableObject {
     // MARK: - Private Loading Methods
 
     private func loadWithRetry(strategy: LoadingStrategy) async throws -> SCNNode {
-        while errorManager.shouldRetry(.modelLoadingFailed("", underlying: NSError()), identifier: currentModelIdentifier) {
+        // Don't retry if we know USDZ files don't exist (prevents wasted retry attempts)
+        if strategy == .bundled && !Self.hasBundledModels {
+            print("ℹ️ [Body3DModelLoader] Skipping bundled model load (no USDZ files exist)")
+            throw BodyModelError.modelFileNotFound("No bundled 3D models found")
+        }
+
+        var attemptCount = 0
+        let maxAttempts = 3
+
+        while attemptCount < maxAttempts {
             do {
                 let model = try await performLoad(strategy: strategy)
                 errorManager.resetRetryAttempts(for: currentModelIdentifier)
                 return model
             } catch {
+                attemptCount += 1
                 errorManager.recordRetryAttempt(for: currentModelIdentifier)
                 print("Loading attempt failed: \(error.localizedDescription)")
 
-                // Add delay before retry
-                try await Task.sleep(nanoseconds: UInt64(errorManager.getRetryInfo(for: currentModelIdentifier).nextRetryTime?.timeIntervalSinceNow ?? 1.0 * 1_000_000_000))
+                // Don't retry if file doesn't exist (immediate failure)
+                if case BodyModelError.modelFileNotFound = error {
+                    throw error  // Don't retry missing files
+                }
+
+                // Add delay before retry (if not the last attempt)
+                if attemptCount < maxAttempts {
+                    try await Task.sleep(nanoseconds: 1_000_000_000)  // 1 second
+                }
             }
         }
 
-        throw BodyModelError.modelLoadingFailed("Maximum retry attempts exceeded", underlying: NSError())
+        throw BodyModelError.modelLoadingFailed("Maximum retry attempts exceeded", underlying: NSError(domain: "Body3DModelLoader", code: 2, userInfo: [NSLocalizedDescriptionKey: "Maximum retry attempts exceeded"]))
     }
 
     private func performLoad(strategy: LoadingStrategy) async throws -> SCNNode {
@@ -113,24 +183,46 @@ class Body3DModelLoader: ObservableObject {
     }
 
     private func loadBundledModel() async throws -> SCNNode {
-        await updateProgress(0.1)
+        print("🔍 [Body3DModelLoader] Attempting to load bundled model: \(preferredModel)")
+
+        // Skip all retry logic if no USDZ files exist in bundle (prevents 18+ failed attempts)
+        guard Self.hasBundledModels else {
+            print("ℹ️ [Body3DModelLoader] No bundled USDZ models available in app bundle, using fallback directly")
+            print("⚠️ [Body3DModelLoader] Expected files: \(modelFilenames.joined(separator: ", "))")
+            print("⚠️ [Body3DModelLoader] See docs/SETUP_GUIDE.md for instructions on adding 3D models")
+            throw BodyModelError.modelFileNotFound("No bundled 3D models found")
+        }
+
+        print("⚠️ [Body3DModelLoader] NOTE: USDZ files must be manually added to the Xcode project")
+        updateProgress(0.1)
 
         // Try preferred model first
-        if let modelNode = try? loadModelFromBundle(filename: preferredModel) {
-            await updateProgress(1.0)
+        do {
+            let modelNode = try loadModelFromBundle(filename: preferredModel)
+            print("✅ [Body3DModelLoader] Preferred bundled model loaded successfully")
+            updateProgress(1.0)
             return modelNode
+        } catch {
+            print("⚠️ [Body3DModelLoader] Preferred model not found: \(preferredModel)")
+            print("🔄 [Body3DModelLoader] Trying alternative bundled models...")
         }
 
         // Try other models
         for filename in modelFilenames where filename != preferredModel {
-            await updateProgress(0.3 + Double(modelFilenames.firstIndex(of: filename) ?? 0) * 0.2)
+            updateProgress(0.3 + Double(modelFilenames.firstIndex(of: filename) ?? 0) * 0.2)
+            print("🔍 [Body3DModelLoader] Trying bundled model: \(filename)")
 
-            if let modelNode = try? loadModelFromBundle(filename: filename) {
-                await updateProgress(1.0)
+            do {
+                let modelNode = try loadModelFromBundle(filename: filename)
+                print("✅ [Body3DModelLoader] Bundled model loaded: \(filename)")
+                updateProgress(1.0)
                 return modelNode
+            } catch {
+                print("⚠️ [Body3DModelLoader] Model not found: \(filename)")
             }
         }
 
+        print("❌ [Body3DModelLoader] No bundled models found, using high-quality fallback model")
         throw BodyModelError.modelFileNotFound("No bundled 3D models found")
     }
 
@@ -140,7 +232,7 @@ class Body3DModelLoader: ObservableObject {
             throw networkError
         }
 
-        await updateProgress(0.1)
+        updateProgress(0.1)
 
         // In a real implementation, this would download from a server
         // For now, we'll simulate a download and fall back to bundled
@@ -149,55 +241,55 @@ class Body3DModelLoader: ObservableObject {
     }
 
     private func createFallbackModel() async throws -> SCNNode {
-        await updateProgress(0.2)
+        print("✅ [Body3DModelLoader] Creating fallback model...")
+        updateProgress(0.2)
 
-        // Create a more detailed fallback model
+        // Clear any stale errors before fallback creation
+        errorMessage = nil
+
+        // Create geometry synchronously on main actor (faster than background thread + synchronization)
         let bodyGroupNode = SCNNode()
         bodyGroupNode.name = "fallback_body_model"
 
         // Create main body parts with anatomical proportions
-        await updateProgress(0.3)
-        let torso = createBodyPart(
+        print("🔍 [Body3DModelLoader] Creating body parts...")
+
+        let torso = createBodyPartGeometry(
             geometry: SCNCapsule(capRadius: 0.25, height: 0.8),
             name: "torso",
             position: SCNVector3(0, 0.2, 0),
             materialColor: UIColor.systemBlue
         )
 
-        await updateProgress(0.4)
-        let head = createBodyPart(
+        let head = createBodyPartGeometry(
             geometry: SCNSphere(radius: 0.12),
             name: "head",
             position: SCNVector3(0, 0.8, 0),
             materialColor: UIColor.systemTeal
         )
 
-        await updateProgress(0.5)
-        let leftArm = createBodyPart(
+        let leftArm = createBodyPartGeometry(
             geometry: SCNCapsule(capRadius: 0.06, height: 0.6),
             name: "left_arm",
             position: SCNVector3(-0.4, 0.3, 0),
             materialColor: UIColor.systemBlue
         )
 
-        await updateProgress(0.6)
-        let rightArm = createBodyPart(
+        let rightArm = createBodyPartGeometry(
             geometry: SCNCapsule(capRadius: 0.06, height: 0.6),
             name: "right_arm",
             position: SCNVector3(0.4, 0.3, 0),
             materialColor: UIColor.systemBlue
         )
 
-        await updateProgress(0.7)
-        let leftLeg = createBodyPart(
+        let leftLeg = createBodyPartGeometry(
             geometry: SCNCapsule(capRadius: 0.08, height: 0.8),
             name: "left_leg",
             position: SCNVector3(-0.15, -0.5, 0),
             materialColor: UIColor.systemBlue
         )
 
-        await updateProgress(0.8)
-        let rightLeg = createBodyPart(
+        let rightLeg = createBodyPartGeometry(
             geometry: SCNCapsule(capRadius: 0.08, height: 0.8),
             name: "right_leg",
             position: SCNVector3(0.15, -0.5, 0),
@@ -209,13 +301,13 @@ class Body3DModelLoader: ObservableObject {
             bodyGroupNode.addChildNode(part)
         }
 
-        await updateProgress(0.9)
-
-        // Set up body part detection regions for the fallback model
+        // Set up body part detection regions
         setupFallbackBodyPartRegions(bodyGroupNode)
 
-        await updateProgress(1.0)
+        print("✅ [Body3DModelLoader] Fallback model creation completed successfully")
+        print("🔍 [Body3DModelLoader] Final node count: \(bodyGroupNode.childNodes.count)")
 
+        updateProgress(1.0)
         return bodyGroupNode
     }
 
@@ -227,8 +319,7 @@ class Body3DModelLoader: ObservableObject {
         do {
             let scene = try SCNScene(url: url, options: [
                 .checkConsistency: true,
-                .flattenScene: false,
-                .useSafeMode: true
+                .flattenScene: false
             ])
 
             guard let modelNode = scene.rootNode.childNodes.first else {
@@ -247,17 +338,19 @@ class Body3DModelLoader: ObservableObject {
     // MARK: - Helper Methods
 
     private func createBodyPart(geometry: SCNGeometry, name: String, position: SCNVector3, materialColor: UIColor) -> SCNNode {
+        return createBodyPartGeometry(geometry: geometry, name: name, position: position, materialColor: materialColor)
+    }
+
+    // Helper method for creating body parts (now runs on main actor)
+    private func createBodyPartGeometry(geometry: SCNGeometry, name: String, position: SCNVector3, materialColor: UIColor) -> SCNNode {
         let node = SCNNode(geometry: geometry)
 
-        // Create material with medical illustration style
+        // Create optimized material for better performance
         let material = SCNMaterial()
         material.diffuse.contents = materialColor
-        material.specular.contents = UIColor.white
-        material.shininess = 0.3
-        material.ambient.contents = UIColor(white: 0.1, alpha: 1.0)
-
-        // Add subtle transparency for medical visualization
-        material.transparency = 0.9
+        material.transparency = 1.0  // No transparency for better performance
+        material.lightingModel = .constant  // FASTEST - no lighting calculations
+        material.isDoubleSided = false  // Only render front faces
 
         geometry.materials = [material]
 
@@ -366,7 +459,6 @@ class Body3DModelLoader: ObservableObject {
         return optimizedTexture ?? original
     }
 
-    @MainActor
     private func updateProgress(_ progress: Double) {
         loadingProgress = progress
     }
@@ -385,7 +477,8 @@ class Body3DModelLoader: ObservableObject {
     }
 
     deinit {
-        unloadModel()
+        // unloadModel is @MainActor, so we can't call it from deinit
+        // The cancellables will be cleaned up automatically
     }
 }
 

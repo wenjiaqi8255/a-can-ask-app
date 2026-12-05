@@ -8,8 +8,8 @@ final class AuthenticationNavigationTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        // Use mock service for testing
-        let mockService = MockAuthenticationService(delay: 0.1)
+        // Use mock service for testing (always succeeds for deterministic tests)
+        let mockService = MockAuthenticationService.alwaysSucceeds()
         authViewModel = AuthViewModel(authenticationService: mockService)
     }
 
@@ -34,14 +34,14 @@ final class AuthenticationNavigationTests: XCTestCase {
     }
 
     func testStateSynchronizationAfterLogin() async throws {
-        // Given: Start with signed out state
-        let mockService = MockAuthenticationService(delay: 0.1)
+        // Given: Start with signed out state using always-succeed mock
+        let mockService = MockAuthenticationService.alwaysSucceeds()
         authViewModel = AuthViewModel(authenticationService: mockService)
 
         let initialState = authViewModel.isSignedIn
+        XCTAssertFalse(initialState, "Should start signed out")
 
         // When: Sign in completes successfully
-        try await mockService.signIn()
         await authViewModel.signIn()
 
         // Allow some time for state synchronization

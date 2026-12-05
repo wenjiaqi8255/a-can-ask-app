@@ -15,16 +15,60 @@ class CloudKitSubscriptionManager {
     // MARK: - Subscription Management
 
     func createAllSubscriptions() async throws {
-        async let symptomSubscription = createSymptomEntrySubscription()
-        async let patternSubscription = createPatternAnalysisSubscription()
-        async let userSubscription = createUserSubscription()
+        // Retry with exponential backoff for transient errors
+        let maxAttempts = 3
+        var lastError: Error?
 
-        let (symptomResult, patternResult, userResult) = try await (symptomSubscription, patternSubscription, userSubscription)
+        for attempt in 1...maxAttempts {
+            do {
+                async let symptomSubscription = createSymptomEntrySubscription()
+                async let patternSubscription = createPatternAnalysisSubscription()
+                async let userSubscription = createUserSubscription()
 
-        print("✅ All CloudKit subscriptions created successfully")
-        print("🔔 SymptomEntry subscription: \(symptomResult.subscriptionID)")
-        print("🔔 PatternAnalysis subscription: \(patternResult.subscriptionID)")
-        print("🔔 User subscription: \(userResult.subscriptionID)")
+                let (symptomResult, patternResult, userResult) = try await (symptomSubscription, patternSubscription, userSubscription)
+
+                print("✅ All CloudKit subscriptions created successfully")
+                print("🔔 SymptomEntry subscription: \(symptomResult.subscriptionID)")
+                print("🔔 PatternAnalysis subscription: \(patternResult.subscriptionID)")
+                print("🔔 User subscription: \(userResult.subscriptionID)")
+                return
+            } catch {
+                lastError = error
+
+                // Log detailed error information
+                if let ckError = error as? CKError {
+                    print("❌ CloudKit subscription error (attempt \(attempt)/\(maxAttempts)):")
+                    print("   Code: \(ckError.code.rawValue)")
+                    print("   Description: \(ckError.localizedDescription)")
+                    print("   Error Type: \(ckError.code)")
+
+                    // Check if this is a retryable error
+                    switch ckError.code {
+                    case .serverRejectedRequest, .requestRateLimited, .zoneBusy, .serviceUnavailable:
+                        if attempt < maxAttempts {
+                            let delay = pow(2.0, Double(attempt)) // 1s, 2s, 4s
+                            print("⏳ Retrying in \(delay)s...")
+                            try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                            continue
+                        } else {
+                            print("❌ Maximum retry attempts reached for CloudKit subscriptions")
+                            throw error
+                        }
+                    default:
+                        // Non-retryable error, throw immediately
+                        print("❌ Non-retryable CloudKit error: \(ckError.localizedDescription)")
+                        throw error
+                    }
+                } else {
+                    // Non-CKError, throw immediately
+                    print("❌ Unexpected error creating subscriptions: \(error.localizedDescription)")
+                    throw error
+                }
+            }
+        }
+
+        // If we get here, all retries failed
+        throw lastError ?? NSError(domain: "CloudKitSubscriptionManager", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to create subscriptions after \(maxAttempts) attempts"])
     }
 
     func deleteAllSubscriptions() async throws {

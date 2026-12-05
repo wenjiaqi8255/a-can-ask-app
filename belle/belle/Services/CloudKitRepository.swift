@@ -362,6 +362,9 @@ enum CloudKitError: LocalizedError {
     case unknownError
     case networkUnavailable
     case quotaExceeded
+    case containerNotConfigured
+    case networkFailure
+    case rateLimited
 
     var errorDescription: String? {
         switch self {
@@ -381,6 +384,12 @@ enum CloudKitError: LocalizedError {
             return "Network connection is unavailable. Please check your internet connection and try again."
         case .quotaExceeded:
             return "iCloud storage quota exceeded. Please free up space in your iCloud storage."
+        case .containerNotConfigured:
+            return "CloudKit container is not configured. Please see docs/SETUP_GUIDE.md for setup instructions."
+        case .networkFailure:
+            return "Network failure occurred. Please check your internet connection."
+        case .rateLimited:
+            return "CloudKit request rate limited. Please try again later."
         }
     }
 

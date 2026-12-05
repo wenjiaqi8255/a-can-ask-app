@@ -68,7 +68,7 @@ struct BodyPart: Identifiable, Equatable {
 
 class BodyPartTaxonomy {
 
-    static let shared = BodyPartTaxonomy()
+    nonisolated(unsafe) static let shared = BodyPartTaxonomy()
 
     private var bodyParts: [BodyPart] = []
     private var currentLanguage: SupportedLanguage = .english

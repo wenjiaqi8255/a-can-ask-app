@@ -23,6 +23,10 @@ enum BodyModelError: Error, LocalizedError {
         case .modelFileNotFound(let filename):
             return "3D model file '\(filename)' not found"
         case .modelLoadingFailed(let filename, let error):
+            // Prevent recursive crash when error is BodyModelError itself
+            if let bodyModelError = error as? BodyModelError {
+                return "Failed to load 3D model '\(filename)': \(bodyModelError.errorDescription ?? "Unknown error")"
+            }
             return "Failed to load 3D model '\(filename)': \(error.localizedDescription)"
         case .sceneCreationFailed(let details):
             return "Failed to create 3D scene: \(details)"
@@ -146,17 +150,16 @@ class BodyModelErrorManager {
         let bodyModelError: BodyModelError
 
         if let existingError = error as? BodyModelError {
+            // Don't wrap BodyModelError again - it's already in the correct format
             bodyModelError = existingError
+            logError(bodyModelError, context: context)
+            trackError(bodyModelError, context: context)
         } else {
             // Convert generic errors to BodyModelError
             bodyModelError = BodyModelError.modelLoadingFailed(context, underlying: error)
+            logError(bodyModelError, context: context)
+            trackError(bodyModelError, context: context)
         }
-
-        // Log error for debugging
-        logError(bodyModelError, context: context)
-
-        // Track error for analytics
-        trackError(bodyModelError, context: context)
 
         return bodyModelError
     }
@@ -237,7 +240,7 @@ class BodyModelErrorManager {
             "severity": error.severity.rawValue,
             "context": context,
             "timestamp": Date().timeIntervalSince1970,
-            "description": error.localizedDescription ?? ""
+            "description": error.localizedDescription
         ]
 
         var errorHistory = UserDefaults.standard.array(forKey: "BodyModelErrorHistory") ?? []
@@ -265,7 +268,7 @@ class BodyModelErrorManager {
         let attempts = retryAttempts[identifier] ?? 0
 
         if let lastRetry = lastRetryTime[identifier] {
-            let error = BodyModelError.modelLoadingFailed("", underlying: NSError())
+            let error = BodyModelError.modelLoadingFailed("", underlying: NSError(domain: "BodyModelErrorManager", code: 1, userInfo: nil))
             let severity = error.severity
             let requiredDelay = calculateBackoffDelay(attempt: attempts, baseDelay: severity.retryDelay)
             let nextRetryTime = lastRetry.addingTimeInterval(requiredDelay)
@@ -279,8 +282,6 @@ class BodyModelErrorManager {
     // MARK: - Device Compatibility
 
     func checkDeviceCompatibility() -> BodyModelError? {
-        let device = UIDevice.current
-
         // Check for minimum iOS version
         if #available(iOS 13.0, *) {
             // SceneKit is available and stable

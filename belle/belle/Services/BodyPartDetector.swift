@@ -28,11 +28,12 @@ struct BoundingBox {
     }
 }
 
+@MainActor
 class BodyPartDetector {
 
     // MARK: - Properties
 
-    private weak var sceneView: SCNView?
+    private var sceneView: SCNView?
     private var bodyPartRegions: [String: DetectedBodyRegion] = [:]
     private var highlightedBodyPart: String?
     private var bodyPartNodes: [String: SCNNode] = [:]
@@ -220,7 +221,10 @@ class BodyPartDetector {
     // MARK: - Body Part Detection
 
     func detectBodyPart(at location: CGPoint) -> String? {
-        guard let sceneView = sceneView else { return nil }
+        guard let sceneView = sceneView,
+              sceneView.scene != nil else {
+            return nil
+        }
 
         // Perform hit test
         let hitResults = sceneView.hitTest(location, options: [

@@ -12,8 +12,12 @@ struct SceneKitView: UIViewRepresentable {
     let onBodyPartSelected: (String) -> Void
 
     @StateObject private var modelLoader = Body3DModelLoader()
+    @State private var hasLoadedModel = false  // Prevent reloads
 
     func makeUIView(context: Context) -> SCNView {
+        // Create SceneKit cache directory to prevent "fopen failed" errors
+        createSceneKitCacheDirectory()
+
         let scnView = SCNView()
         scnView.scene = SCNScene()
 
@@ -23,8 +27,14 @@ struct SceneKitView: UIViewRepresentable {
         scnView.autoenablesDefaultLighting = true
         scnView.defaultCameraController.interactionMode = .orbitTurntable
 
-        // Enable antialiasing for smooth rendering
-        scnView.antialiasingMode = .multisampling4X
+        // Disable antialiasing for better performance (was .multisampling4X)
+        scnView.antialiasingMode = .none
+
+        // Force target FPS for better performance
+        scnView.preferredFramesPerSecond = 60
+
+        // Show FPS and statistics for testing
+        scnView.showsStatistics = true
 
         // Set up the camera
         setupCamera(scnView)
@@ -38,8 +48,11 @@ struct SceneKitView: UIViewRepresentable {
         // Set up gesture recognizers
         setupGestureRecognizers(scnView, context: context)
 
-        // Load the 3D body model asynchronously
-        loadBodyModelAsync(scnView, context: context)
+        // Only load if not already loaded (prevents SwiftUI view recreation from reloading)
+        if !hasLoadedModel {
+            loadBodyModelAsync(scnView, context: context)
+            hasLoadedModel = true
+        }
 
         return scnView
     }
@@ -67,56 +80,71 @@ struct SceneKitView: UIViewRepresentable {
         // Disable default lighting to use custom setup
         scnView.autoenablesDefaultLighting = false
 
-        // Ambient light
+        // Use ONLY ambient light for fastest rendering (no directional calculations)
         let ambientLight = SCNNode()
         ambientLight.light = SCNLight()
         ambientLight.light!.type = .ambient
-        ambientLight.light!.color = UIColor(white: 0.4, alpha: 1.0)
+        ambientLight.light!.color = UIColor(white: 0.7, alpha: 1.0)  // Brighter since only ambient
         scnView.scene?.rootNode.addChildNode(ambientLight)
 
-        // Key light (main directional light)
-        let keyLight = SCNNode()
-        keyLight.light = SCNLight()
-        keyLight.light!.type = .directional
-        keyLight.light!.color = UIColor(white: 0.8, alpha: 1.0)
-        keyLight.position = SCNVector3(x: 0, y: 10, z: 10)
-        scnView.scene?.rootNode.addChildNode(keyLight)
-
-        // Fill light
-        let fillLight = SCNNode()
-        fillLight.light = SCNLight()
-        fillLight.light!.type = .directional
-        fillLight.light!.color = UIColor(white: 0.3, alpha: 1.0)
-        fillLight.position = SCNVector3(x: -5, y: 5, z: -5)
-        scnView.scene?.rootNode.addChildNode(fillLight)
+        // REMOVED: Directional lights for performance (they require expensive lighting calculations)
+        print("✅ Using ambient-only lighting for maximum performance")
     }
 
     private func setupPerformanceMonitoring(_ scnView: SCNView, context: Context) {
-        // Set up performance monitoring
-        let performanceMonitor = PerformanceMonitor(sceneView: scnView)
-        performanceMonitor.delegate = context.coordinator
-        context.coordinator.performanceMonitor = performanceMonitor
+        // TEMPORARILY DISABLED: PerformanceMonitor overhead was causing performance issues
+        // The CADisplayLink at 10 FPS + mach kernel calls were adding CPU load
+        print("⚠️ PerformanceMonitor DISABLED for testing (remove overhead)")
 
-        // Start monitoring
-        performanceMonitor.startMonitoring()
+        // Set up performance monitoring (commented out)
+        // let performanceMonitor = PerformanceMonitor(sceneView: scnView)
+        // performanceMonitor.delegate = context.coordinator
+        // context.coordinator.performanceMonitor = performanceMonitor
+        // performanceMonitor.startMonitoring()
 
-        // Set up periodic reporting
-        Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { _ in
-            let fps = performanceMonitor.averageFramesPerSecond
-            let memoryMB = performanceMonitor.memoryUsageMB
+        // Set up periodic reporting (commented out)
+        // Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { _ in
+        //     let fps = performanceMonitor.averageFramesPerSecond
+        //     let memoryMB = performanceMonitor.memoryUsageMB
+        //
+        //     if fps < 30.0 {
+        //         print("⚠️ Performance warning: \(String(format: "%.1f", fps)) FPS, \(String(format: "%.1f", memoryMB)) MB")
+        //     } else {
+        //         print("✅ Performance: \(String(format: "%.1f", fps)) FPS, \(String(format: "%.1f", memoryMB)) MB")
+        //     }
+        // }
 
-            if fps < 30.0 {
-                print("⚠️ Performance warning: \(String(format: "%.1f", fps)) FPS, \(String(format: "%.1f", memoryMB)) MB")
-            } else {
-                print("✅ Performance: \(String(format: "%.1f", fps)) FPS, \(String(format: "%.1f", memoryMB)) MB")
-            }
-        }
+        // Observe app lifecycle notifications (commented out)
+        // NotificationCenter.default.addObserver(
+        //     forName: .appDidEnterBackground,
+        //     object: nil,
+        //     queue: .main
+        // ) { [weak performanceMonitor] _ in
+        //     performanceMonitor?.pauseMonitoring()
+        //     print("⏸ Performance monitoring paused (background)")
+        // }
+        //
+        // NotificationCenter.default.addObserver(
+        //     forName: .appDidBecomeActive,
+        //     object: nil,
+        //     queue: .main
+        // ) { [weak performanceMonitor] _ in
+        //     performanceMonitor?.resumeMonitoring()
+        //     print("▶️ Performance monitoring resumed (active)")
+        // }
+        //
+        // NotificationCenter.default.addObserver(
+        //     forName: .appWillResignActive,
+        //     object: nil,
+        //     queue: .main
+        // ) { [weak performanceMonitor] _ in
+        //     performanceMonitor?.pauseMonitoring()
+        //     print("⏸ Performance monitoring paused (inactive)")
+        // }
     }
 
     private func loadBodyModelAsync(_ scnView: SCNView, context: Context) {
-        // Start loading immediately with the loading indicator
-        isLoading = true
-        errorMessage = nil
+        // Don't modify binding properties here - let the Combine publishers handle it
 
         // Set up observation of model loader state
         modelLoader.$isLoading
@@ -142,10 +170,10 @@ struct SceneKitView: UIViewRepresentable {
             }
             .store(in: &context.coordinator.cancellables)
 
-        // Start loading the model
+        // Start loading the model - use direct loading to skip retry loops
         Task {
             do {
-                let modelNode = try await modelLoader.loadBodyModel()
+                let modelNode = try await modelLoader.loadBodyModelDirect()
                 await MainActor.run {
                     self.addModelToScene(modelNode, scnView: scnView)
                     self.isLoading = false
@@ -167,7 +195,14 @@ struct SceneKitView: UIViewRepresentable {
         modelNode.position = SCNVector3(x: 0, y: -0.5, z: 0)
         modelNode.name = "body_model"
 
+        // Apply rendering optimizations to all nodes
+        modelNode.enumerateChildNodes { node, _ in
+            node.castsShadow = false  // Disable shadow rendering
+            node.geometry?.subdivisionLevel = 0  // No subdivision for performance
+        }
+
         scnView.scene?.rootNode.addChildNode(modelNode)
+        print("✅ Model added to scene with \(modelNode.childNodes.count) nodes (optimized)")
     }
 
     
@@ -201,6 +236,22 @@ struct SceneKitView: UIViewRepresentable {
         // Layout constraints would be set up here in a real implementation
         // For now, we'll just log the error
         print("3D Model Error: \(message)")
+    }
+
+    private func createSceneKitCacheDirectory() {
+        let fileManager = FileManager.default
+        let cacheURL = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let sceneKitCacheURL = cacheURL.appendingPathComponent("SceneKit")
+
+        // Create directory if it doesn't exist
+        if !fileManager.fileExists(atPath: sceneKitCacheURL.path) {
+            do {
+                try fileManager.createDirectory(at: sceneKitCacheURL, withIntermediateDirectories: true, attributes: nil)
+                print("✅ Created SceneKit cache directory: \(sceneKitCacheURL.path)")
+            } catch {
+                print("⚠️ Failed to create SceneKit cache directory: \(error)")
+            }
+        }
     }
 
     func makeCoordinator() -> Coordinator {
