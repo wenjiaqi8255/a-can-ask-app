@@ -13,32 +13,31 @@
   - `belle/ViewModels/AppViewModel.swift` + `belle/Debug/DemoEdgeFunctionService.swift`：demo 态用本地 stub 返回确定性分析文案，不发 vercel LLM 请求；CloudKit 在 DEBUG 下本就是 `MockCloudKitService`（内存种子：3 条症状、2 条模式分析，全部离线，每次启动重置）。
   - `belle/Services/SyncManager.swift`：demo 态 `syncAll()` 与后台同步注册早退，不碰真实 CloudKit。
   - `belle/Views/SettingsView.swift`：Development 区块收进 `#if DEBUG`（发布卫生）。
-- 构建通过：`xcodebuild -project belle.xcodeproj -scheme belle -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath .dd build`（Xcode 27.2 / iOS 26.5，仅警告）。
-- 干净安装通过：`xcrun simctl install <UDID> .dd/Build/Products/Debug-iphonesimulator/belle.app`。
-- `-demoMode` 启动通过（进程级已核实）：控制台输出
-  `[Demo] background sync disabled`、
-  `🔧 Mock CloudKit service initialized with 3 entries, 2 analyses, and 1 users`、
-  `📊 Mock: Fetched 3 symptom entries for user mock-user-123`、
-  `📊 Mock: Fetched 2 pattern analyses for user mock-user-123`；
-  无登录墙、无网络错误、无权限弹窗日志。
-- 未完成：本机模拟器栈在验证期间发生 `launchd_sim`/SpringBoard 崩溃（宿主 swap 20.9G/21.5G、磁盘余 5.6G），且共享模拟器上另一会话正在跑 Mabot UI 测试，belle 被切到后台；主界面/症状记录/报告三张实机截图未能落盘。**不要把这部分标成已验证。**
+- 布局修复（commit `e644741`）：`ContentView` 主界面加 `ScrollView`，解决内容超高时顶部标题被裁切、Recent Symptoms 压到 tab bar 下的问题；无效 SF Symbol `head.profile` 改为 `person.crop.circle`。
+- 构建通过（2026-12-12）：`xcodebuild -project belle.xcodeproj -scheme belle -configuration Debug -destination 'platform=iOS Simulator,id=DBFE7BE7-7694-491B-AAD2-6D2B2BC82B9D' -derivedDataPath /tmp/belle-dd build`（Xcode 27.2 / iOS 26.5，仅警告，exit 0）。
+- 干净安装 + `-demoMode` 启动已实测（2026-12-12，专属模拟器 `belle-demo-verify`，先 uninstall 再 install）：
+  - 免登录直达 Track，无 SignInView、无通知授权弹窗、无网络失败弹窗。
+  - 控制台输出：`[Demo] background sync disabled`、`🔧 Mock CloudKit service initialized with 3 entries, 2 analyses, and 1 users`、`📊 Mock: Fetched 3 symptom entries for user mock-user-123`、`📊 Mock: Fetched 2 pattern analyses for user mock-user-123`。
+  - Track 页滚动后 Recent Symptoms 显示 3 条 mock 记录：Head 6/10、Left_Shoulder 4/10、Right_Knee 7/10。
+  - History / Insights / Settings 三个 tab 均可进入。
+- 截图已落盘（raw + web）：`~/Downloads/visual-master/screenshots/belle/raw/02-body-3d.png`、`03-symptoms.png`、`04-report-placeholder.png`；清单见 `screenshots/belle/SHOTS.md`。
+
+**未完成 / 缺口**
+
+- 报告页未实装：Insights tab 仍是 `Text("Insights")` 占位；demo 数据层有 2 条 pattern analysis 但无 UI。`04-report-placeholder.png` 只证明入口可达，不能当报告成品。
+- 3D 体型仍为 fallback 几何体（仓库无 USDZ 资产），正式素材截图前需补真实模型。
+- 2026-12-12 实测点击 3D 模型躯干未出现选中态/“Confirm Selection”；未确认是 SceneKit 手势还是命中测试问题，本次 demo 验收未包含该交互。
+- XCTest 未跑：CoreSimulator 仍处高负载，且共享 iPhone 17 Pro 被其他会话抢占（已改用专属 `belle-demo-verify`）。
+- 未合并 main、未 push。
 
 **下一步**
 
-- [ ] 宿主资源恢复后，在独占模拟器上重跑并截图：
-  ```bash
-  cd ~/Downloads/.worktrees/belle-demo/belle
-  xcodebuild -project belle.xcodeproj -scheme belle -configuration Debug \
-    -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath .dd -quiet build
-  xcrun simctl boot <干净的模拟器 UDID>
-  xcrun simctl install <UDID> .dd/Build/Products/Debug-iphonesimulator/belle.app
-  xcrun simctl launch <UDID> com.wenjiaqi.belle -demoMode
-  ```
-  预期：免登录直达 MainTabView；Track 页 3D 体型 + Recent Symptoms 有 3 条 mock 记录。
-- [ ] 截图存 `~/Downloads/visual-master/screenshots/belle/raw/`：主界面/3D 体型、症状记录、报告（当前 main 的 Insights Tab 仍是 `Text("Insights")` 占位，报告页未实装；截图时如实记录这个缺口）。
-- [ ] `feat/demo-data` 合并到 main 后，再执行计划 §6 Task 6 的 belle 全套重截。
+- [ ] 主人审阅 `feat/demo-data`，决定是否合入 main。
+- [ ] 报告页形态（列表 / 趋势图 / 分享卡）拍板后实装 Insights，并重截 04。
+- [ ] 补 USDZ 资产后重截 02；排查 3D 模型点选无选中态。
+- [ ] 模拟器资源恢复后补跑 XCTest。
 
 **在等谁**
 
-- 等主人审阅后决定是否把 `feat/demo-data` 合入 main。本分支只做本地提交，不 push、不合并主干。
-- 模拟器/宿主资源由环境方恢复（无 Apple 开发者账号依赖；CloudKit 在 demo 态不触网）。
+- 主人：审阅 `feat/demo-data` 是否合入 main；定报告页形态。
+- 环境：CoreSimulator 高负载，XCTest 待恢复；无 Apple 开发者账号依赖（demo 态 CloudKit 不触网）。
