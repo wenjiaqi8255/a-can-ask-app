@@ -33,6 +33,14 @@ class SyncManager: ObservableObject {
     // MARK: - Public Methods
 
     func syncAll() async {
+        #if DEBUG
+        // demo 态硬禁云同步，避免假会话触发真实 CloudKit 请求。
+        if DemoModeConfig.isActive {
+            print("[Demo] syncAll skipped")
+            return
+        }
+        #endif
+
         await MainActor.run {
             isSyncing = true
             syncError = nil
@@ -142,6 +150,14 @@ class SyncManager: ObservableObject {
     // MARK: - Background Task Management
 
     private func setupBackgroundTasks() {
+        #if DEBUG
+        // demo 态不注册后台同步、不创建 CloudKit 订阅（启动时零网络）。
+        if DemoModeConfig.isActive {
+            print("[Demo] background sync disabled")
+            return
+        }
+        #endif
+
         // Register background sync task
         BGTaskScheduler.shared.register(forTaskWithIdentifier: backgroundSyncTaskIdentifier, using: nil) { task in
             self.handleBackgroundSync(task as! BGAppRefreshTask)
@@ -153,7 +169,41 @@ class SyncManager: ObservableObject {
                 try await CloudKitSubscriptionManager.shared.createAllSubscriptions()
                 print("✅ CloudKit subscriptions set up successfully")
             } catch {
+                // Enhanced error logging for CloudKit subscription failures
                 print("❌ Failed to set up CloudKit subscriptions: \(error)")
+
+                // Log detailed error information if it's a CKError
+                if let ckError = error as? CKError {
+                    print("📋 CloudKit Error Details:")
+                    print("   Error Code: \(ckError.code.rawValue)")
+                    print("   Error Domain: \(ckError.localizedDescription)")
+                    print("   Error Type: \(ckError.code)")
+
+                    // Log specific recommendations based on error type
+                    switch ckError.code {
+                    case .serverRejectedRequest:
+                        print("   ℹ️ Server rejected the subscription request (possibly due to rate limiting or invalid parameters)")
+                        print("   💡 App will continue with mock CloudKit service for development")
+
+                    case .badContainer:
+                        print("   ℹ️ CloudKit container 'iCloud.com.wenjiaqi.belle' not found or not configured")
+                        print("   💡 Please verify container exists in CloudKit Dashboard")
+                        print("   💡 App will continue with mock CloudKit service for development")
+
+                    case .networkFailure, .networkUnavailable:
+                        print("   ℹ️ Network connectivity issue")
+                        print("   💡 Subscriptions will be retried on next app launch")
+
+                    default:
+                        print("   ℹ️ Unexpected CloudKit error occurred")
+                        print("   💡 App will continue with mock CloudKit service for development")
+                    }
+                } else {
+                    print("   ℹ️ Non-CloudKit error: \(error.localizedDescription)")
+                }
+
+                // Continue gracefully - app will use mock service for development
+                print("ℹ️ App will continue functioning with mock CloudKit service")
             }
         }
 

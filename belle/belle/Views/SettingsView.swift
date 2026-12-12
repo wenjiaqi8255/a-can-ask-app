@@ -109,6 +109,7 @@ struct SettingsView: View {
                 }
 
                 // Development Section
+                #if DEBUG
                 Section {
                     HStack {
                         Text("Development Mode")
@@ -132,6 +133,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("These options are for development and testing purposes only.")
                 }
+                #endif
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

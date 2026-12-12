@@ -9,14 +9,29 @@ import SwiftUI
 import CloudKit
 import UserNotifications
 
+// MARK: - App Lifecycle Notifications
+
+extension Notification.Name {
+    static let appDidBecomeActive = Notification.Name("appDidBecomeActive")
+    static let appWillResignActive = Notification.Name("appWillResignActive")
+    static let appDidEnterBackground = Notification.Name("appDidEnterBackground")
+}
+
 @main
 struct belleApp: App {
     @StateObject private var authViewModel = AuthViewModel()
     @StateObject private var syncManager = SyncManager.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        // Register for remote notifications
+        #if DEBUG
+        // demo 态不请求通知授权，截图/UAT 不被系统弹窗打断。
+        if !DemoModeConfig.isActive {
+            registerForRemoteNotifications()
+        }
+        #else
         registerForRemoteNotifications()
+        #endif
     }
 
     var body: some Scene {
@@ -37,6 +52,9 @@ struct belleApp: App {
             .task {
                 await authViewModel.restoreSession()
             }
+            .onChange(of: scenePhase) { newPhase in
+                handleScenePhaseChange(to: newPhase)
+            }
           }
     }
 
@@ -50,6 +68,25 @@ struct belleApp: App {
             } else if let error = error {
                 print("❌ Remote notification authorization failed: \(error)")
             }
+        }
+    }
+
+    private func handleScenePhaseChange(to newPhase: ScenePhase) {
+        switch newPhase {
+        case .active:
+            print("✅ App became active - resuming performance monitoring")
+            // Resume performance monitoring when app becomes active
+            NotificationCenter.default.post(name: .appDidBecomeActive, object: nil)
+        case .inactive:
+            print("⏸ App becoming inactive - pausing performance monitoring")
+            // Pause performance monitoring when app becomes inactive
+            NotificationCenter.default.post(name: .appWillResignActive, object: nil)
+        case .background:
+            print("⏸ App entered background - pausing performance monitoring")
+            // Pause performance monitoring when app enters background
+            NotificationCenter.default.post(name: .appDidEnterBackground, object: nil)
+        @unknown default:
+            break
         }
     }
 }

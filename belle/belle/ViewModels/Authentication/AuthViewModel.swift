@@ -15,7 +15,17 @@ class AuthViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     init(authenticationService: (any AuthenticationServiceProtocol)? = nil) {
-        self.authenticationService = authenticationService ?? AuthenticationService()
+        if let authenticationService {
+            self.authenticationService = authenticationService
+        } else {
+            #if DEBUG
+            self.authenticationService = DemoModeConfig.isActive
+                ? MockAuthenticationService(delay: 0.1, isSignedIn: true)
+                : AuthenticationService()
+            #else
+            self.authenticationService = AuthenticationService()
+            #endif
+        }
         setupBindings()
     }
 
@@ -60,6 +70,8 @@ class AuthViewModel: ObservableObject {
             isSignedIn = false
         }
 
+        // Push the service's restored state immediately; don't wait for the 0.5s timer tick.
+        updateStateFromService()
         isLoading = false
     }
 
@@ -86,43 +98,41 @@ class AuthViewModel: ObservableObject {
     }
 
     private func updateStateFromService() {
-        Task { @MainActor in
-            // Update state from the authentication service
-            let newIsSignedIn = authenticationService.isSignedIn
-            let newCurrentUser = authenticationService.currentUser
-            let newState = authenticationService.authenticationState
+        // Update state from the authentication service (synchronous, we're already on MainActor)
+        let newIsSignedIn = authenticationService.isSignedIn
+        let newCurrentUser = authenticationService.currentUser
+        let newState = authenticationService.authenticationState
 
-            // Only update if values have changed to avoid unnecessary UI updates
-            if self.isSignedIn != newIsSignedIn {
-                self.isSignedIn = newIsSignedIn
+        // Only update if values have changed to avoid unnecessary UI updates
+        if isSignedIn != newIsSignedIn {
+            isSignedIn = newIsSignedIn
+        }
+
+        if currentUser?.id != newCurrentUser?.id {
+            currentUser = newCurrentUser
+        }
+
+        // Handle authentication state changes
+        switch newState {
+        case .signingIn:
+            if !isLoading {
+                isLoading = true
+                clearError()
             }
-
-            if self.currentUser?.id != newCurrentUser?.id {
-                self.currentUser = newCurrentUser
+        case .signedIn:
+            if isLoading {
+                isLoading = false
+                clearError()
             }
-
-            // Handle authentication state changes
-            switch newState {
-            case .signingIn:
-                if !self.isLoading {
-                    self.isLoading = true
-                    self.clearError()
-                }
-            case .signedIn:
-                if self.isLoading {
-                    self.isLoading = false
-                    self.clearError()
-                }
-            case .signedOut:
-                if self.isLoading {
-                    self.isLoading = false
-                    self.clearError()
-                }
-            case .error(let error):
-                if self.isLoading {
-                    self.isLoading = false
-                    self.showError(error.localizedDescription)
-                }
+        case .signedOut:
+            if isLoading {
+                isLoading = false
+                clearError()
+            }
+        case .error(let error):
+            if isLoading {
+                isLoading = false
+                showError(error.localizedDescription)
             }
         }
     }
@@ -142,9 +152,34 @@ class MockAuthenticationService: AuthenticationServiceProtocol {
     @Published var authenticationState: AuthenticationState = .signedOut
 
     private let delay: TimeInterval
+    /// When true, signIn() will always succeed (for deterministic testing)
+    var shouldSucceed: Bool = true
 
-    init(delay: TimeInterval = 1.0) {
+    init(delay: TimeInterval = 1.0, isSignedIn: Bool = false) {
         self.delay = delay
+        if isSignedIn {
+            self.currentUser = User(
+                id: "mock-user-123",
+                preferredLanguage: "en",
+                notificationsEnabled: true
+            )
+            self.isSignedIn = true
+            self.authenticationState = .signedIn
+        }
+    }
+
+    /// Creates a mock service that always succeeds
+    static func alwaysSucceeds() -> MockAuthenticationService {
+        let service = MockAuthenticationService(delay: 0.1)
+        service.shouldSucceed = true
+        return service
+    }
+
+    /// Creates a mock service that always fails
+    static func alwaysFails() -> MockAuthenticationService {
+        let service = MockAuthenticationService(delay: 0.1)
+        service.shouldSucceed = false
+        return service
     }
 
     func signIn() async throws {
@@ -153,8 +188,8 @@ class MockAuthenticationService: AuthenticationServiceProtocol {
         // Simulate network delay
         try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
 
-        // Simulate random failure for testing (20% chance)
-        if Bool.random() {
+        // Controlled failure for deterministic testing
+        if !shouldSucceed {
             throw AuthenticationError.signInFailed(NSError(domain: "MockError", code: 401))
         }
 

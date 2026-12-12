@@ -10,19 +10,19 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 20) {
-                // Header
-                headerView
+            ScrollView {
+                VStack(spacing: 20) {
+                    // Header
+                    headerView
 
-                // 3D Body View (placeholder for now)
-                body3DView
+                    // 3D Body View (placeholder for now)
+                    body3DView
 
-                // Recent Symptoms
-                recentSymptomsView
-
-                Spacer()
+                    // Recent Symptoms
+                    recentSymptomsView
+                }
+                .padding()
             }
-            .padding()
             .background(Color(.systemGroupedBackground))
             .navigationTitle("3D Body Health")
             .navigationBarTitleDisplayMode(.large)
@@ -194,7 +194,7 @@ struct SymptomEntryRow: View {
 
     private func bodyPartIcon(for bodyPart: String) -> String {
         switch bodyPart.lowercased() {
-        case "head": return "head.profile"
+        case "head": return "person.crop.circle"
         case "neck": return "figure.arms.open"
         case "shoulders": return "figure.arms.open"
         case "back": return "figure.walk"
