@@ -1,7 +1,7 @@
 # STATUS — belle（3D Body Health Tracker）
 
 > 接力文件：每段工作结束后更新。重启工作先读这一个文件。
-> 三栏：做到哪 / 下一步 / 在等谁。更新：2026-12-12
+> 三栏：做到哪 / 下一步 / 在等谁。更新：2026-12-13
 
 ## demo 模式线（`feat/demo-data`，worktree `~/Downloads/.worktrees/belle-demo`；2026-12-12 已并入 `task/64`，待落 main）
 
@@ -43,3 +43,24 @@
 
 - 主人：定报告页形态。
 - 环境：CoreSimulator 高负载，XCTest 待恢复；无 Apple 开发者账号依赖（demo 态 CloudKit 不触网）。
+
+## 工程配置入库线（`task/66`，2026-12-13）
+
+**做到哪**
+
+- 主人批准第 3 项（belle 的 .xcodeproj/Info.plist 强制入库）。commit `515716f` 入库 4 个文件：
+  - `belle/belle.xcodeproj/project.pbxproj`
+  - `belle/belle.xcodeproj/project.xcworkspace/contents.xcworkspacedata`
+  - `belle/belle/Info.plist`
+  - `belle/belle/belle.entitlements`（pbxproj 的 `CODE_SIGN_ENTITLEMENTS` 指向它，缺了构建直接失败，故随工程配置一起入库）
+- 根 `.gitignore` 只对这 4 个路径加例外；`xcuserdata/`、`.DS_Store` 继续忽略。
+- 干净检出构建验证：`git archive HEAD` 导出到空目录（不含本机 xcuserdata），再执行 `xcodebuild -project belle.xcodeproj -scheme belle -configuration Debug -destination 'platform=iOS Simulator,id=DBFE7BE7-7694-491B-AAD2-6D2B2BC82B9D' -derivedDataPath /tmp/belle-clean-verify-dd build` → `** BUILD SUCCEEDED **`（Xcode 27.2 / iOS 26.5）。
+- PII/密钥扫描：4 个文件无邮箱、手机号、token、私钥命中；仅含工程必需的 Team ID（`VGF44RC92T`）与 bundle id（`com.wenjiaqi.belle`）。
+
+**落地注意**
+
+- 主工作目录 `~/Downloads/a-can-answer/belle/` 下这 4 个文件目前是未跟踪副本，内容与 `task/66` 提交逐字节一致（`cmp` 已核，SHA-256 相同）。合并 `task/66` 前需先把这 4 个未跟踪路径移走（`mv` 到 `/tmp` 备份，不要 `rm`），否则 `git merge` 会以 "untracked working tree files would be overwritten" 中止。移走后从提交检出即可，内容无损失。
+
+**在等谁**
+
+- 无（等看板落 `task/66`）。
