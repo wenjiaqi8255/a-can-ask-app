@@ -212,3 +212,10 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# belle 工程配置（2026-12-13 主人批准强制入库；缺这些文件干净检出无法构建）
+# 仅保留工程定义，开发者个人文件（xcuserdata/、.DS_Store）继续忽略
+!belle/belle.xcodeproj/project.pbxproj
+!belle/belle.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+!belle/belle/Info.plist
+!belle/belle/belle.entitlements

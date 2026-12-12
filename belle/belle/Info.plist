@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>3D Body Health Tracker</string>
+	<key>CFBundleName</key>
+	<string>BodyHealthTracker</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.wenjiaqi.belle</string>
+	<key>CFBundleVersion</key>
+	<string>1.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>armv7</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>This app needs camera access for 3D body scanning features</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>This app needs access to health data to provide symptom tracking and analysis</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>This app needs permission to update health data with symptom entries</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>This app uses tracking to improve user experience and analytics</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+		<string>background-processing</string>
+		<string>background-fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.wenjiaqi.belle.background-sync</string>
+	</array>
+	<key>CKSharingSupported</key>
+	<true/>
+	<key>CKSharingTitle</key>
+	<string>3D Body Health Tracker Data</string>
+</dict>
+</plist>
