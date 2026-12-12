@@ -26,10 +26,14 @@ class BodyPartSelectionViewModel: ObservableObject {
 
     // MARK: - Initialization
 
-    init(taxonomy: BodyPartTaxonomy = .shared) {
+    init(taxonomy: BodyPartTaxonomy) {
         self.taxonomy = taxonomy
         setupBindings()
         loadPersistedSelection()
+    }
+
+    convenience init() {
+        self.init(taxonomy: .shared)
     }
 
     // MARK: - Selection Methods

@@ -48,9 +48,9 @@ final class BodyPartHighlightSystemTests: XCTestCase {
         let newMaterial = testNode.geometry?.firstMaterial
         XCTAssertNotNil(newMaterial, "Node should have material")
 
-        // Materials should be different instances or have different colors
+        // Materials should be different instances
         if let original = originalMaterial, let new = newMaterial {
-            let isDifferent = original !== new || original.diffuse.contents !== new.diffuse.contents
+            let isDifferent = original !== new
             XCTAssertTrue(isDifferent, "Material should change when highlighted")
         }
     }

@@ -28,6 +28,15 @@ class MockCloudKitService: CloudKitServiceProtocol, ObservableObject {
         // Discard the returned analysis to match CloudKitServiceProtocol
         let _ = try await mockRepository.savePatternAnalysis(analysis)
     }
+
+    // MARK: - Account Status (extension method mock)
+
+    @Published var errorMessage: String?
+
+    /// Simulates CloudKitService's checkAccountStatus extension method for test environments
+    func checkAccountStatus() async throws -> Bool {
+        try await mockRepository.checkAccountStatus()
+    }
 }
 
 class MockCloudKitRepository: CloudKitRepositoryProtocol {
@@ -193,14 +202,13 @@ class MockCloudKitRepository: CloudKitRepositoryProtocol {
 
         try await simulateNetworkOperation()
 
-        let user = mockUsers.first { $0.id == userID }
-        if let user = user {
+        if mockUsers.first(where: { $0.id == userID }) != nil {
             print("📊 Mock: Fetched user \(userID)")
         } else {
             print("⚠️ Mock: User \(userID) not found")
         }
 
-        return user
+        return mockUsers.first { $0.id == userID }
     }
 
     func updateUser(_ user: User) async throws -> User {
@@ -298,13 +306,9 @@ class MockCloudKitRepository: CloudKitRepositoryProtocol {
             try await Task.sleep(nanoseconds: UInt64(simulateDelay * 1_000_000_000))
         }
 
-        // Simulate random failures
-        if simulateFailures && Double.random(in: 0...1) < failureRate {
-            let _ = NSError(
-                domain: "MockCloudKitError",
-                code: 999,
-                userInfo: [NSLocalizedDescriptionKey: "Mock network failure"]
-            )
+        // Simulate failures — use >= to guarantee failure when failureRate == 1.0
+        // (avoids floating-point edge case where Double.random(in: 0...1) can return exactly 1.0)
+        if simulateFailures && failureRate > Double.random(in: 0...1) {
             throw CloudKitError.networkUnavailable
         }
     }
